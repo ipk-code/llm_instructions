@@ -1,4 +1,5 @@
 PY ?= python3
+PLATFORM ?= all
 
 .PHONY: help install install-dev validate tokens build clean sync test ci hooks
 
@@ -12,7 +13,7 @@ help:
 	@echo "  build        render sources/ -> dist/ (runs validate + tokens first)"
 	@echo "  ci           validate + tokens + test + build (the full pre-commit gate)"
 	@echo "  clean        rm -rf dist/"
-	@echo "  sync         sync into TARGET=path PLATFORM=claude|copilot|codex|all"
+	@echo "  sync         sync into TARGET=path [PLATFORM=claude|copilot|codex|all] (default: all)"
 	@echo "  hooks        enable .githooks/ as the repo's git hook path"
 
 install:
@@ -39,8 +40,8 @@ clean:
 	rm -rf dist/
 
 sync:
-	@if [ -z "$(TARGET)" ] || [ -z "$(PLATFORM)" ]; then \
-		echo "Usage: make sync TARGET=/path/to/repo PLATFORM=claude|copilot|codex|all"; exit 2; \
+	@if [ -z "$(TARGET)" ]; then \
+		echo "Usage: make sync TARGET=/path/to/repo [PLATFORM=claude|copilot|codex|all]"; exit 2; \
 	fi
 	$(PY) -m llm_instructions.cli sync --target $(TARGET) --platform $(PLATFORM)
 

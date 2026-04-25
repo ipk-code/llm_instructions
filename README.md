@@ -102,6 +102,9 @@ make build        # render sources/ -> dist/
 make sync TARGET=~/code/your-project PLATFORM=all
 ```
 
+`make sync` accepts `PLATFORM=claude`, `PLATFORM=copilot`, `PLATFORM=codex`, or `PLATFORM=all`.
+If you omit `PLATFORM`, it defaults to `all`.
+
 After step 4, your project repo will have `CLAUDE.md`, `AGENTS.md`, `.claudeignore`, `.github/copilot-instructions.md`, plus matching skill folders for each platform.
 
 ---
@@ -308,7 +311,7 @@ Two-step, intentional:
 
 ```bash
 make build                                    # sources/ → dist/
-make sync TARGET=/path/to/project PLATFORM=all   # dist/ → project repo
+make sync TARGET=/path/to/project            # dist/ → project repo (default: PLATFORM=all)
 ```
 
 **Build** runs `validate` and `tokens` first; if either fails, no output is written. Then it clears `dist/` and renders fresh output for all three platforms.
@@ -356,7 +359,7 @@ Runs against the contents of `dist/`, so make sure to `make build` first.
 | `make test` | Run `pytest -q` over `tests/`. |
 | `make build` | Run `validate` + `tokens`, then render `sources/` → `dist/`. |
 | `make ci` | Run the full pre-commit gate: `validate` + `tokens` + `test` + `build`. Used by the git pre-commit hook. |
-| `make sync TARGET=… PLATFORM=…` | Sync (`platform` accepts `all`). |
+| `make sync TARGET=… [PLATFORM=…]` | Sync. `PLATFORM` accepts `claude`, `copilot`, `codex`, or `all`, and defaults to `all`. |
 | `make hooks` | Enable `.githooks/` as the repo's hook path so the pre-commit gate runs locally. |
 | `make clean` | Remove `dist/`. |
 
