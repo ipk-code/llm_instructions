@@ -1,0 +1,17 @@
+# Token budgets enforced by `make validate` / `make tokens`.
+# Counted with tiktoken cl100k_base (a close approximation across vendors).
+
+bundle:
+  target: 500
+  hard_max: 800
+
+skill_body_default:
+  target: 400
+  hard_max: 1000
+
+# Per-skill overrides — only when a skill genuinely needs more.
+# Keys are skill names (matching SKILL.md `name` field).
+skill_overrides: {}
+  # security-audit:
+  #   target: 600
+  #   hard_max: 1200

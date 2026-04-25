@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SKILL.md frontmatter",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["name", "description"],
+  "properties": {
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{1,48}[a-z0-9]$",
+      "description": "Skill identifier; becomes the slash command and folder name."
+    },
+    "description": {
+      "type": "string",
+      "minLength": 10,
+      "maxLength": 200,
+      "description": "Trigger condition. Must contain a phrase like 'Use when' or 'When the user'."
+    },
+    "allowed-tools": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Agent Skills standard: tools the skill may use."
+    },
+    "applies_to": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Glob patterns. Renders to Copilot's `applyTo`; ignored by Claude/Codex."
+    },
+    "platforms": {
+      "type": "array",
+      "items": { "enum": ["claude", "copilot", "codex"] },
+      "description": "Subset of platforms to emit for. Default: all three."
+    },
+    "token_budget": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "target": { "type": "integer", "minimum": 1 },
+        "hard_max": { "type": "integer", "minimum": 1 }
+      },
+      "description": "Override for budgets.yaml skill_body_default."
+    }
+  }
+}
