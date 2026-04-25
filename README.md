@@ -13,6 +13,7 @@ This repository lets a team maintain a single, lint-checked, token-budgeted set 
 3. [Requirements](#3-requirements)
 4. [Quick start](#4-quick-start)
 5. [Repository structure](#5-repository-structure)
+   - [5.1 Built-in skills](#51-built-in-skills)
 6. [Authoring guide](#6-authoring-guide)
    - [6.1 Editing the bundle](#61-editing-the-bundle)
    - [6.2 Adding or updating a skill](#62-adding-or-updating-a-skill)
@@ -42,7 +43,7 @@ Maintaining all three by hand produces drift, duplication, and bloat. This repo 
 Two assets are supported in v1:
 
 - **The bundle** — a small (≤ 500 tokens) pointer document loaded on every turn. Becomes `CLAUDE.md` / `AGENTS.md` / `copilot-instructions.md`.
-- **Skills** — self-contained, lazy-loaded capabilities (e.g. `code-review`, `security-audit`). Authored in the [Agent Skills](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/overview) standard format (`SKILL.md` with YAML frontmatter), which Claude and Codex consume natively; Copilot is auto-translated.
+- **Skills** — self-contained, lazy-loaded capabilities (e.g. `code-review`, `security-review`, `git-commit`, `testing`, `documentation`). Authored in the [Agent Skills](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/overview) standard format (`SKILL.md` with YAML frontmatter), which Claude and Codex consume natively; Copilot is auto-translated.
 
 ---
 
@@ -140,6 +141,20 @@ llm-instructions/
 ```
 
 The **green path** for any change is: edit something under `sources/` → `make build` → `make sync`. Everything in `src/`, `schemas/`, and `dist/` should rarely need attention.
+
+### 5.1 Built-in skills
+
+Five skills ship with the repo. They were derived in part from [getsentry/skills](https://github.com/getsentry/skills) and condensed to fit our budgets and lint rules.
+
+| Skill | When it triggers | Always-loaded? |
+|---|---|---|
+| [`git-commit`](sources/skills/git-commit/SKILL.md) | Committing code or writing a commit message. Enforces Conventional Commits, branch hygiene, and AI co-author trailers. | yes (pinned in bundle) |
+| [`code-review`](sources/skills/code-review/SKILL.md) | Reviewing a PR, diff, or code change. Risk-based approval, must-fix / should-fix / nit categories. | yes (pinned in bundle) |
+| [`security-review`](sources/skills/security-review/SKILL.md) | Auditing changes that touch auth, input handling, dependencies, or secrets. HIGH-confidence-only reporting; attacker-vs-server-controlled input distinction. | yes (pinned in bundle) |
+| [`testing`](sources/skills/testing/SKILL.md) | Writing, reviewing, or fixing tests. Decides unit vs integration vs end-to-end and what to leave out. | no (lazy) |
+| [`documentation`](sources/skills/documentation/SKILL.md) | Writing, editing, or reviewing docs (proposals, RFCs, READMEs, specs). Three checks: scope, audience, reader test. | no (lazy) |
+
+Pinned skills are referenced from `sources/bundle.md`, so the always-loaded context advertises them on every turn — they cost a single line each. Lazy skills are discovered by the model only when their description matches the task (Claude/Codex), or when their `applies_to` glob matches the open file (Copilot).
 
 ---
 
@@ -266,11 +281,14 @@ skill_overrides: {}   # optional per-skill overrides keyed by skill name
 Run `make tokens` to print the current size and status of every artifact:
 
 ```
-artifact               tokens   target   hard  status
--------------------------------------------------------
-bundle                    126      500    800  ok
-skill/code-review         152      400   1000  ok
-skill/security-audit      182      400   1000  ok
+artifact                tokens   target   hard  status
+--------------------------------------------------------
+bundle                     137      500    800  ok
+skill/code-review          236      400   1000  ok
+skill/documentation        338      400   1000  ok
+skill/git-commit           291      400   1000  ok
+skill/security-review      349      400   1000  ok
+skill/testing              298      400   1000  ok
 ```
 
 A skill body can also override its budget per-skill via `token_budget:` in its frontmatter — use this only when the skill genuinely warrants more (e.g., a complex domain workflow), and document why.

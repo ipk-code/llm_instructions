@@ -8,5 +8,6 @@
 
 # See also (lazy-loaded)
 
+- `git-commit` skill — invoke before any commit
 - `code-review` skill — invoke for PR / diff feedback
-- `security-audit` skill — invoke before merging changes to auth, deps, or input handling
+- `security-review` skill — invoke before merging changes to auth, deps, or input handling
