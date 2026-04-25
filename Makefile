@@ -1,19 +1,25 @@
 PY ?= python3
 
-.PHONY: help install validate tokens build clean sync test
+.PHONY: help install install-dev validate tokens build clean sync test ci hooks
 
 help:
 	@echo "Targets:"
-	@echo "  install   pip-install in editable mode (creates the llm-instructions CLI)"
-	@echo "  validate  run schema + minimalism lints over sources/"
-	@echo "  tokens    print token budget table for bundle and every skill"
-	@echo "  build     render sources/ -> dist/ (runs validate + tokens first)"
-	@echo "  clean     rm -rf dist/"
-	@echo "  sync      sync into TARGET=path PLATFORM=claude|copilot|codex|all"
-	@echo "  test      run pytest"
+	@echo "  install      pip-install in editable mode (creates the llm-instructions CLI)"
+	@echo "  install-dev  install + dev extras (pytest)"
+	@echo "  validate     run schema + minimalism lints over sources/"
+	@echo "  tokens       print token budget table for bundle and every skill"
+	@echo "  test         run pytest"
+	@echo "  build        render sources/ -> dist/ (runs validate + tokens first)"
+	@echo "  ci           validate + tokens + test + build (the full pre-commit gate)"
+	@echo "  clean        rm -rf dist/"
+	@echo "  sync         sync into TARGET=path PLATFORM=claude|copilot|codex|all"
+	@echo "  hooks        enable .githooks/ as the repo's git hook path"
 
 install:
 	$(PY) -m pip install -e .
+
+install-dev:
+	$(PY) -m pip install -e '.[dev]'
 
 validate:
 	$(PY) -m llm_instructions.validate
@@ -21,8 +27,13 @@ validate:
 tokens:
 	$(PY) -m llm_instructions.tokens
 
+test:
+	$(PY) -m pytest -q
+
 build: validate tokens
 	$(PY) -m llm_instructions.build
+
+ci: validate tokens test build
 
 clean:
 	rm -rf dist/
@@ -33,5 +44,6 @@ sync:
 	fi
 	$(PY) -m llm_instructions.cli sync --target $(TARGET) --platform $(PLATFORM)
 
-test:
-	$(PY) -m pytest -q
+hooks:
+	git config core.hooksPath .githooks
+	@echo "git hooks enabled — pre-commit will now run 'make ci'"

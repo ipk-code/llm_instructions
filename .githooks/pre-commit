@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Runs the full CI gate locally before allowing the commit:
+#   validate -> tokens -> test -> build
+# Bypass with --no-verify only if you know exactly why; the workflow forbids it.
+set -euo pipefail
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+cd "$REPO_ROOT"
+
+# Prefer the project venv if present; otherwise fall back to the system python.
+if [ -x ".venv/bin/python" ]; then
+  export PATH="$REPO_ROOT/.venv/bin:$PATH"
+fi
+
+echo "→ pre-commit: make ci"
+make ci

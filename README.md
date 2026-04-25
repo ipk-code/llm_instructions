@@ -23,8 +23,9 @@ This repository lets a team maintain a single, lint-checked, token-budgeted set 
 9. [Build & sync workflow](#9-build--sync-workflow)
 10. [CLI reference](#10-cli-reference)
 11. [Continuous integration](#11-continuous-integration)
-12. [Troubleshooting](#12-troubleshooting)
-13. [Out of scope](#13-out-of-scope)
+12. [Development workflow (the commit gate)](#12-development-workflow-the-commit-gate)
+13. [Troubleshooting](#13-troubleshooting)
+14. [Out of scope](#14-out-of-scope)
 
 ---
 
@@ -43,7 +44,7 @@ Maintaining all three by hand produces drift, duplication, and bloat. This repo 
 Two assets are supported in v1:
 
 - **The bundle** — a small (≤ 500 tokens) pointer document loaded on every turn. Becomes `CLAUDE.md` / `AGENTS.md` / `copilot-instructions.md`.
-- **Skills** — self-contained, lazy-loaded capabilities (e.g. `code-review`, `security-review`, `git-commit`, `testing`, `documentation`). Authored in the [Agent Skills](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/overview) standard format (`SKILL.md` with YAML frontmatter), which Claude and Codex consume natively; Copilot is auto-translated.
+- **Skills** — self-contained, lazy-loaded capabilities (e.g. `commit-workflow`, `code-review`, `security-review`, `git-commit`, `testing`, `documentation`). Authored in the [Agent Skills](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/overview) standard format (`SKILL.md` with YAML frontmatter), which Claude and Codex consume natively; Copilot is auto-translated.
 
 ---
 
@@ -144,17 +145,20 @@ The **green path** for any change is: edit something under `sources/` → `make 
 
 ### 5.1 Built-in skills
 
-Five skills ship with the repo. They were derived in part from [getsentry/skills](https://github.com/getsentry/skills) and condensed to fit our budgets and lint rules.
+Six skills ship with the repo. They were derived in part from [getsentry/skills](https://github.com/getsentry/skills) and condensed to fit our budgets and lint rules.
 
 | Skill | When it triggers | Always-loaded? |
 |---|---|---|
-| [`git-commit`](sources/skills/git-commit/SKILL.md) | Committing code or writing a commit message. Enforces Conventional Commits, branch hygiene, and AI co-author trailers. | yes (pinned in bundle) |
-| [`code-review`](sources/skills/code-review/SKILL.md) | Reviewing a PR, diff, or code change. Risk-based approval, must-fix / should-fix / nit categories. | yes (pinned in bundle) |
-| [`security-review`](sources/skills/security-review/SKILL.md) | Auditing changes that touch auth, input handling, dependencies, or secrets. HIGH-confidence-only reporting; attacker-vs-server-controlled input distinction. | yes (pinned in bundle) |
+| [`commit-workflow`](sources/skills/commit-workflow/SKILL.md) | About to commit. Enforces the five-gate process: tests written, tests pass, code+security reviewed, docs updated, comprehensive commit. | **yes (pinned in bundle)** |
+| [`code-review`](sources/skills/code-review/SKILL.md) | Reviewing a PR, diff, or code change. Risk-based approval, must-fix / should-fix / nit categories. | **yes (pinned in bundle)** |
+| [`security-review`](sources/skills/security-review/SKILL.md) | Auditing changes that touch auth, input handling, dependencies, or secrets. HIGH-confidence-only reporting; attacker-vs-server-controlled input distinction. | **yes (pinned in bundle)** |
+| [`git-commit`](sources/skills/git-commit/SKILL.md) | Writing the actual commit message. Enforces Conventional Commits, branch hygiene, AI co-author trailers. Invoked from inside `commit-workflow`. | no (lazy) |
 | [`testing`](sources/skills/testing/SKILL.md) | Writing, reviewing, or fixing tests. Decides unit vs integration vs end-to-end and what to leave out. | no (lazy) |
 | [`documentation`](sources/skills/documentation/SKILL.md) | Writing, editing, or reviewing docs (proposals, RFCs, READMEs, specs). Three checks: scope, audience, reader test. | no (lazy) |
 
 Pinned skills are referenced from `sources/bundle.md`, so the always-loaded context advertises them on every turn — they cost a single line each. Lazy skills are discovered by the model only when their description matches the task (Claude/Codex), or when their `applies_to` glob matches the open file (Copilot).
+
+The full development workflow that ties these skills together is documented in [§12 Development workflow](#12-development-workflow-the-commit-gate).
 
 ---
 
@@ -283,8 +287,9 @@ Run `make tokens` to print the current size and status of every artifact:
 ```
 artifact                tokens   target   hard  status
 --------------------------------------------------------
-bundle                     137      500    800  ok
+bundle                     147      500    800  ok
 skill/code-review          236      400   1000  ok
+skill/commit-workflow      414      400   1000  warn
 skill/documentation        338      400   1000  ok
 skill/git-commit           291      400   1000  ok
 skill/security-review      349      400   1000  ok
@@ -345,24 +350,91 @@ Runs against the contents of `dist/`, so make sure to `make build` first.
 | Target | What it does |
 |---|---|
 | `make install` | `pip install -e .` (run once, inside an active venv). |
+| `make install-dev` | Same, plus the `dev` extras (currently `pytest`). |
 | `make validate` | JSON Schema + minimalism lint. Fails non-zero on any violation. |
 | `make tokens` | Print the budget table. Exits non-zero if any hard cap is exceeded. |
+| `make test` | Run `pytest -q` over `tests/`. |
 | `make build` | Run `validate` + `tokens`, then render `sources/` → `dist/`. |
+| `make ci` | Run the full pre-commit gate: `validate` + `tokens` + `test` + `build`. Used by the git pre-commit hook. |
 | `make sync TARGET=… PLATFORM=…` | Sync (`platform` accepts `all`). |
+| `make hooks` | Enable `.githooks/` as the repo's hook path so the pre-commit gate runs locally. |
 | `make clean` | Remove `dist/`. |
-| `make test` | Run `pytest` (no tests yet; placeholder for future suite). |
 
 ---
 
 ## 11. Continuous integration
 
-`.github/workflows/build.yml` runs on every push to `main` and every pull request. The job installs the package, then runs `make validate`, `make tokens`, and `make build` in order. Any lint failure or budget overflow blocks the merge.
+`.github/workflows/build.yml` runs on every push to `main` and every pull request. The job installs the package, then runs `make validate`, `make tokens`, `make test`, and `make build` in order. Any lint failure, test failure, or budget overflow blocks the merge.
 
 Add this repo as a git submodule or scheduled-sync target from your other projects to keep their instruction files current.
 
 ---
 
-## 12. Troubleshooting
+## 12. Development workflow (the commit gate)
+
+Every change to this repository — whether to the build pipeline, the seed skills, or the docs — must clear a five-gate process before it is committed. The same gate is documented as a portable skill (`commit-workflow`) so any downstream project consuming these instructions inherits it.
+
+### 12.1 The five gates
+
+```
+   1. Tests              2. Tests pass        3. Reviews              4. Docs                 5. Commit
+   ─────────             ──────────────       ─────────────────       ─────────────────       ───────────────
+   write unit + int      `make test`          code-review skill       README + in-repo docs   one logical change
+   tests for the         must be green        + security-review       updated where the       per commit;
+   new behavior          before gate 3        if scope warrants       change shows through    git-commit skill
+                                                                                              for the message
+```
+
+| Gate | Goal | What runs |
+|---|---|---|
+| **1. Tests cover the change** | Every new branchy line has a unit test; every new component seam has an integration test. | The `testing` skill helps decide unit vs integration vs end-to-end. |
+| **2. Tests pass** | `make test` (and the rest of `make ci`) is green locally. | `pytest -q` over `tests/`, plus `validate` and `tokens`. |
+| **3. Code & security review** | All must-fix findings resolved. | `code-review` skill on the diff; `security-review` skill if the change touches auth, input handling, dependencies, or secrets. |
+| **4. Documentation reflects the change** | README, in-repo docs, and any user-facing reference updated. | Follow the `documentation` skill: scope, audience, reader test. |
+| **5. Commit per logical change** | One independently-reviewable concern per commit, Conventional-Commit message. | `git-commit` skill: `feat:` / `fix:` / `ref:` … with `Co-Authored-By:` trailer for AI-authored work. |
+
+### 12.2 Automated enforcement
+
+Two layers of enforcement back the gate:
+
+1. **`make ci` — the local gate.** Chains `validate → tokens → test → build`. Fails on any lint, test, or budget violation. Run this before every commit; the pre-commit hook does it for you automatically once enabled.
+2. **`.githooks/pre-commit` — the git-level gate.** A bash script that runs `make ci`. Activate it once per clone:
+
+   ```bash
+   make hooks   # equivalent to:  git config core.hooksPath .githooks
+   ```
+
+   With the hook active, `git commit` is blocked unless `make ci` passes. **Do not bypass with `--no-verify`** — the workflow forbids it; if a hook fails, fix the underlying issue.
+
+3. **`.github/workflows/build.yml` — the CI gate.** Runs the same `make ci` pipeline on every push and pull request, so a developer who skipped the local hook is still caught at PR review time.
+
+### 12.3 Portability
+
+The five-gate workflow lives in two places:
+
+- **As infrastructure here**: `Makefile`, `.githooks/pre-commit`, `tests/`, `.github/workflows/build.yml` — enforces the gate for changes to this repo.
+- **As a portable skill**: `sources/skills/commit-workflow/SKILL.md`, pinned in the bundle — propagates the policy into every downstream repo via `make sync`. Downstream projects pick up the rule even if they do not adopt this Makefile or hook layout.
+
+### 12.4 Quick reference for contributors
+
+```bash
+# one-time setup
+make install-dev   # editable install + pytest
+make hooks         # activate the local pre-commit gate
+
+# the loop you'll run on every change
+…edit sources/ or src/…
+make ci            # validate + tokens + test + build
+git add -p
+git commit         # the hook runs `make ci` again as a safety net
+
+# when shipping
+git push           # CI runs the same pipeline; merge is blocked on failure
+```
+
+---
+
+## 13. Troubleshooting
 
 **`error: externally-managed-environment` on `pip install`** — Debian/Ubuntu enforce PEP 668. Create and activate a virtual environment first: `python3 -m venv .venv && source .venv/bin/activate`.
 
@@ -378,9 +450,13 @@ Add this repo as a git submodule or scheduled-sync target from your other projec
 
 **Sync deleted my hand-written file** — Sync overwrites only files inside the [owned paths table](#9-build--sync-workflow). If you want hand-written content in those directories, store it elsewhere (e.g., `.claude/skills-local/`) and it will survive.
 
+**`pre-commit hook` fails with `make: command not found`** — Either install GNU Make (`apt install make` on Debian/Ubuntu) or run `make ci` manually before committing. The hook is a thin wrapper around the same target.
+
+**Hook ran but didn't see my venv** — The hook adds `.venv/bin` to `PATH` if the directory exists. If you keep your venv elsewhere, activate it before committing or extend the hook script.
+
 ---
 
-## 13. Out of scope
+## 14. Out of scope
 
 The following are intentionally **not** part of v1 and may arrive in v2:
 

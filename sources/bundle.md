@@ -8,6 +8,6 @@
 
 # See also (lazy-loaded)
 
-- `git-commit` skill — invoke before any commit
+- `commit-workflow` skill — required gate before every commit (tests, review, docs, message)
 - `code-review` skill — invoke for PR / diff feedback
 - `security-review` skill — invoke before merging changes to auth, deps, or input handling
